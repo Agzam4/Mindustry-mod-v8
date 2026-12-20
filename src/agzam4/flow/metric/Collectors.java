@@ -19,6 +19,7 @@ import mindustry.world.Block;
 import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.defense.turrets.BaseTurret.BaseTurretBuild;
 import mindustry.world.blocks.defense.turrets.ReloadTurret.ReloadTurretBuild;
+import mindustry.world.blocks.defense.turrets.Turret.TurretBuild;
 import mindustry.world.blocks.heat.HeatProducer;
 import mindustry.world.blocks.heat.HeatProducer.HeatProducerBuild;
 import mindustry.world.blocks.power.ConsumeGenerator;
@@ -59,7 +60,7 @@ public class Collectors {
 		// defense
 		collectors.register(BaseTurret.class, new BaseTurretCollector<BaseTurret, BaseTurretBuild>());
 		collectors.register(ReloadTurret.class, new ReloadTurretCollector<ReloadTurret, ReloadTurretBuild>());
-		collectors.register(BaseTurret.class, new BaseTurretCollector<BaseTurret, BaseTurretBuild>());
+		collectors.register(Turret.class, new TurretCollector<Turret, TurretBuild>());
 
 		// power
 		collectors.register(ConsumeGenerator.class, new ConsumeGeneratorCollector<ConsumeGenerator, ConsumeGeneratorBuild>());

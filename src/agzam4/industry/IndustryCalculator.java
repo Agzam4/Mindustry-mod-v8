@@ -22,6 +22,8 @@ import arc.input.KeyCode;
 import arc.math.Mathf;
 import arc.math.geom.Geometry;
 import arc.math.geom.Point2;
+import arc.math.geom.Vec2;
+import arc.scene.event.Touchable;
 import arc.scene.ui.layout.*;
 import arc.struct.IntQueue;
 import arc.struct.IntSet;
@@ -64,10 +66,26 @@ public class IndustryCalculator {
 	
 	public static boolean[] hasLiquid = new boolean[Vars.content.liquids().size]; // that can be got using pumps
 	
-	private static BalanceFragment balanceFragment;
+	private static BalancePanel balanceFragment;
+	private static BalanceFragment legacyBalanceFragment;
+	private static BuildTooltip balanceElement;
+	private static int balanceState = -1;
 	public static AveragedItemsMetrics items;
 	public static AveragedLiquidsMetrics liquids;
 	
+	public static void applyBalancePanelMode() {
+		if (balanceFragment == null || legacyBalanceFragment == null) return;
+		boolean legacy = Prefs.settings.bool("legacy-balance-panel", false);
+		legacyBalanceFragment.visible = legacy;
+		legacyBalanceFragment.touchable = Touchable.disabled;
+		balanceFragment.visible = !legacy;
+		if (legacy) {
+			balanceFragment.touchable = Touchable.disabled;
+		} else {
+			balanceFragment.requestRefresh();
+		}
+	}
+
 	public static void init() {
 		{
 			items = new AveragedItemsMetrics(60);
@@ -77,8 +95,15 @@ public class IndustryCalculator {
 			Collectors.init();
 		}
 		
-		balanceFragment = new BalanceFragment();
+		// 新旧两套展示共用一个 BuildTooltip；切换时只换可见面板，计算写一次。
+		balanceElement = new BuildTooltip();
+		balanceFragment = new BalancePanel();
+		balanceFragment.element = balanceElement;
 		balanceFragment.build();
+		legacyBalanceFragment = new BalanceFragment();
+		legacyBalanceFragment.element = balanceElement;
+		legacyBalanceFragment.build();
+		applyBalancePanelMode();
 		
 		Events.on(DataPatchLoadEvent.class, e -> {
 			
@@ -166,7 +191,8 @@ public class IndustryCalculator {
 //				});
 //			}
 
-			if(building instanceof DrillBuild drill && drill.dominantItem != null) {
+			if(building instanceof DrillBuild drill && drill.dominantItem != null
+					&& Prefs.settings.bool("show-drill-ore-highlight", false)) {
 				IntQueue ores = new IntQueue(128);
 				IntSet positions = new IntSet(128);
 				if(drill.tile != null) drill.tile.getLinkedTilesAs(block, t -> {
@@ -174,10 +200,6 @@ public class IndustryCalculator {
 					ores.addLast(t.pos());
 					positions.add(t.pos());
 				});
-//				center.getLinkedTilesAs(block, t -> {
-//					if(t == null) return;
-//					if(t.drop() != drill.dominantItem) return;
-//				});
 				Draw.z(Layer.playerName);
 				var draker = Tmp.c1.set(drill.dominantItem.color).lerp(Color.black, .5f);
 				float top = mouseY, right = mouseX;
@@ -224,16 +246,42 @@ public class IndustryCalculator {
 			final float tootlipY = drawY;
 
 			if(building instanceof ConstructBuild) {
-				Draw.z(Layer.playerName);
-				buildTooltip.draw(tootlipX, tootlipY);
+				drawBuildTooltip(tootlipX, tootlipY);
 				return;
 			}
-			if(buildTooltip.size() <= 1) return;
-			Draw.z(Layer.playerName);
-			buildTooltip.draw(tootlipX, tootlipY);
+			if(buildTooltip.size() < 1) return;
+			drawBuildTooltip(tootlipX, tootlipY);
 		}
 	}
 	
+	/** 把建筑悬停提示限制在屏幕内，避免贴边时被裁掉。 */
+	private static void drawBuildTooltip(float x, float y) {
+		float w = buildTooltip.width();
+		float h = buildTooltip.height();
+		Vec2 screen = Core.camera.project(x, y);
+		float screenX = screen.x, screenY = screen.y;
+		Vec2 px = Core.camera.project(x + 1f, y);
+		Vec2 py = Core.camera.project(x, y + 1f);
+		float scaleX = Math.abs(px.x - screenX);
+		float scaleY = Math.abs(py.y - screenY);
+		if (scaleX <= 0.0001f || scaleY <= 0.0001f) {
+			Draw.z(Layer.playerName);
+			buildTooltip.draw(x, y);
+			return;
+		}
+		float sw = Core.graphics.getWidth();
+		float sh = Core.graphics.getHeight();
+		float margin = 12f;
+		float screenW = w * scaleX;
+		float screenH = h * scaleY;
+		if (screenX + screenW > sw - margin) x -= (screenX + screenW - (sw - margin)) / scaleX;
+		if (screenX < margin) x += (margin - screenX) / scaleX;
+		if (screenY - screenH < margin) y += (margin - (screenY - screenH)) / scaleY;
+		if (screenY > sh - margin) y -= (screenY - (sh - margin)) / scaleY;
+		Draw.z(Layer.playerName);
+		buildTooltip.draw(x, y);
+	}
+
 	private static void drawSelect() {
 		if(!Prefs.settings.bool("selection-calculations")) return;
         final float ts = Vars.tilesize/2f;
@@ -492,6 +540,10 @@ public class IndustryCalculator {
 			if(Collectors.heat.heat < 0) {
 				buildTooltip.line("[red]" + Iconc.waves + " [lightgray]" + ModWork.round(Collectors.heat.heat) + Bungle.core("unit.persecond"));
 				addHeatCrafters(buildTooltip, block, Collectors.heat.heat);
+			}
+			if(Collectors.combat.airDps != 0 || Collectors.combat.groundDps != 0) {
+				buildTooltip.line(Icon.modeAttack.getRegion(), "[sky]" + ModWork.round(Collectors.combat.airDps) + " " + Bungle.calculator("line.air-dps"));
+				buildTooltip.line(Icon.modeAttack.getRegion(), "[olive]" + ModWork.round(Collectors.combat.groundDps) + " " + Bungle.calculator("line.ground-dps"));
 			}
 
 //			Draw.z(Layer.playerName);
@@ -864,6 +916,19 @@ public class IndustryCalculator {
 			if(r == 0) continue;
 			balanceFragment.element.line(Vars.content.item(i), r > 0 ? "[red]-"+r : "[green]+"+-r);
 			balanceFragment.element.color(Color.white);
+		}
+
+		// 只在选中建筑/建造规划状态变化时通知面板刷新；不再每帧或定时轮询。
+		int state = selected.size;
+		for (Tile tile : selected) state = state * 31 + tile.x * 17 + tile.y;
+		if (Vars.player != null && Vars.player.unit() != null && Vars.player.unit().plans != null) {
+			state = state * 31 + Vars.player.unit().plans().size;
+		}
+		state = state * 31 + Vars.control.input.selectPlans.size;
+		state = state * 31 + Vars.control.input.linePlans.size;
+		if (state != balanceState) {
+			balanceState = state;
+			balanceFragment.requestRefresh();
 		}
 		
 //		updates++;
