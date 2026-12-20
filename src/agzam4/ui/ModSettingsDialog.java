@@ -4,6 +4,7 @@ import agzam4.*;
 import agzam4.UpdateInfo.CheckUpdatesInterval;
 import agzam4.debug.Debug;
 import agzam4.gameutils.Afk;
+import agzam4.industry.IndustryCalculator;
 import agzam4.render.light.LightRenderer;
 import agzam4.render.light.LightRenderer.LightTypes;
 import agzam4.ui.editor.MobileUIEditor;
@@ -215,6 +216,8 @@ public class ModSettingsDialog extends Table {
 
 		category(table, "calculations");
 		addCheck(table, "show-blocks-tooltip");
+		check(table, "show-drill-ore-highlight", false, null);
+		check(table, "legacy-balance-panel", false, b -> IndustryCalculator.applyBalancePanelMode());
 		addCheck(table, "selection-calculations");
 		addCheck(table, "buildplans-calculations");
 		
